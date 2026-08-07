@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Weather Intelligence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* ═══════════════════════════════════════════════════════════════════
+       Light canonical. One accent, generous whitespace, hairline borders.
+       Inter carries the display weight (900 on the numbers); Space Grotesk
+       carries every label, tag and metric so the two roles never blur.
+       ═══════════════════════════════════════════════════════════════════ */
+    :root {
+      --bg:        #F7F8FA;
+      --surface:   #FFFFFF;
+      --ink:       #0F1720;
+      --muted:     #6B7480;
+      --faint:     #9AA2AD;
+      --line:      #E4E7EC;
+      --line-soft: #EEF1F4;
+
+      --accent:      #3D3BD6;
+      --accent-soft: #EEEEFC;
+      --alert:       #C2410C;
+      --alert-soft:  #FFF1E8;
+      --forecast:    #0E7490;
+      --forecast-soft:#E6F6FA;
+      --ok:          #15803D;
+      --danger:      #B91C1C;
+
+      --r:    12px;
+      --r-sm: 8px;
+      --shadow: 0 1px 2px rgba(15, 23, 32, .05), 0 1px 3px rgba(15, 23, 32, .04);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      padding-bottom: 56px;
+    }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 0 24px; }
+
+    /* Every label, tag and number shares this face so the hierarchy is legible
+       at a glance: Space Grotesk = metadata, Inter = content. */
+    .lbl {
+      font-family: 'Space Grotesk', ui-monospace, monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.11em;
+      color: var(--faint);
+    }
+
+    /* ── header ────────────────────────────────────────────────────────── */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      padding: 20px 0;
+      margin-bottom: 24px;
+    }
+    header .wrap { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    header h1 {
+      font-size: 20px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.1;
+    }
+    header .tag-line { color: var(--muted); font-size: 13px; flex: 1; min-width: 260px; }
+    .pill {
+      font-family: 'Space Grotesk', monospace;
+      font-size: 11px; font-weight: 600;
+      border: 1px solid var(--line); border-radius: 999px;
+      padding: 4px 11px; color: var(--muted); background: var(--bg);
+      white-space: nowrap;
+    }
+    .pill.live { color: var(--ok); border-color: #BBF7D0; background: #F0FDF4; }
+    .pill.warn { color: var(--alert); border-color: #FED7AA; background: var(--alert-soft); }
+
+    /* ── stat cards ────────────────────────────────────────────────────── */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .stat {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--r);
+      box-shadow: var(--shadow);
+      padding: 16px 18px;
+    }
+    .stat .n {
+      font-size: 34px; font-weight: 900; letter-spacing: -0.035em;
+      line-height: 1.05; margin-top: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+    .stat .n.sm { font-size: 19px; letter-spacing: -0.02em; }
+    .stat .sub {
+      font-family: 'Space Grotesk', monospace;
+      font-size: 11.5px; color: var(--muted); margin-top: 4px;
+    }
+
+    /* ── full-width filter bar ─────────────────────────────────────────── */
+    .filterbar {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--r);
+      box-shadow: var(--shadow);
+      padding: 12px 18px;
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .fgroup { display: flex; align-items: center; gap: 8px; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip {
+      /* The global `button` rule sets width:100%, which would stack the chips
+         into a column instead of a row. Opt out explicitly. */
+      width: auto;
+      font-family: 'Space Grotesk', monospace;
+      font-size: 11px; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.05em;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 5px 12px;
+      cursor: pointer;
+      transition: none;
+    }
+    .chip:hover { border-color: var(--faint); color: var(--ink); }
+    .chip.on {
+      background: var(--accent); border-color: var(--accent); color: #fff;
+    }
+    .chip.on.alert    { background: var(--alert);    border-color: var(--alert); }
+    .chip.on.forecast { background: var(--forecast); border-color: var(--forecast); }
+    .divider { width: 1px; align-self: stretch; background: var(--line); }
+
+    /* ── panels ────────────────────────────────────────────────────────── */
+    .grid { display: grid; grid-template-columns: 1fr 1.25fr; gap: 18px; align-items: start; }
+    @media (max-width: 940px) { .grid { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--r);
+      box-shadow: var(--shadow);
+      padding: 22px;
+    }
+    .panel h2 {
+      font-size: 15.5px; font-weight: 800; letter-spacing: -0.015em;
+      display: flex; align-items: center; gap: 9px;
+    }
+    /* The emoji has to be its own element for the flex gap to reach it -
+       inside the text node it sits flush against the first letter. */
+    .panel h2 .ico { font-size: 16px; line-height: 1; }
+    .panel .desc { color: var(--muted); font-size: 13px; margin: 4px 0 18px; }
+
+    .field { margin-bottom: 14px; }
+    .field > .lbl { display: block; margin-bottom: 6px; }
+    input, select {
+      font-family: 'Inter', sans-serif;
+      font-size: 14px;
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      background: var(--surface);
+      color: var(--ink);
+    }
+    input::placeholder { color: var(--faint); }
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    button {
+      font-family: 'Inter', sans-serif;
+      font-size: 13.5px; font-weight: 700;
+      width: 100%;
+      padding: 11px 16px;
+      border: 1px solid var(--accent);
+      border-radius: var(--r-sm);
+      background: var(--accent);
+      color: #fff;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { filter: brightness(1.08); }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    button.secondary { background: var(--surface); color: var(--ink); border-color: var(--line); }
+
+    /* location chips the user has staged for a sync */
+    .loc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; min-height: 4px; }
+    .loc-chip {
+      display: inline-flex; align-items: center; gap: 7px;
+      font-family: 'Space Grotesk', monospace; font-size: 12px; font-weight: 500;
+      border: 1px solid var(--line); border-radius: 999px;
+      padding: 4px 6px 4px 11px; background: var(--bg);
+    }
+    .loc-chip button {
+      width: auto; padding: 0 4px; border: 0; background: none;
+      color: var(--faint); font-size: 15px; line-height: 1; cursor: pointer;
+    }
+    .loc-chip button:hover { color: var(--danger); filter: none; }
+
+    /* ── results ───────────────────────────────────────────────────────── */
+    .result {
+      border: 1px solid var(--line);
+      border-left: 3px solid var(--accent);
+      border-radius: var(--r-sm);
+      padding: 13px 15px;
+      margin-top: 10px;
+      background: var(--surface);
+    }
+    .result.alert    { border-left-color: var(--alert); }
+    .result.forecast { border-left-color: var(--forecast); }
+    .result .top {
+      display: flex; justify-content: space-between; gap: 12px;
+      align-items: baseline; margin-bottom: 5px;
+    }
+    .result .title { font-weight: 700; font-size: 14px; letter-spacing: -0.01em; }
+    .result .score {
+      font-family: 'Space Grotesk', monospace;
+      font-size: 12px; font-weight: 700; color: var(--accent);
+      font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    .result .meta {
+      font-family: 'Space Grotesk', monospace;
+      font-size: 11.5px; color: var(--muted);
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    }
+    .badge {
+      font-family: 'Space Grotesk', monospace;
+      font-size: 10px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.06em;
+      border-radius: 4px; padding: 2px 6px;
+    }
+    .badge.alert    { background: var(--alert-soft);    color: var(--alert); }
+    .badge.forecast { background: var(--forecast-soft); color: var(--forecast); }
+    .result .chunk {
+      font-size: 13px; color: #38414D; margin-top: 8px;
+      white-space: pre-wrap; max-height: 6.4em; overflow: hidden;
+    }
+    .result.open .chunk { max-height: none; }
+    .result .more {
+      font-family: 'Space Grotesk', monospace; font-size: 11px; font-weight: 600;
+      color: var(--accent); background: none; border: 0; width: auto;
+      padding: 4px 0 0; cursor: pointer;
+    }
+    .bar { height: 3px; background: var(--line-soft); border-radius: 2px; margin-top: 9px; }
+    .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+
+    .msg { font-size: 13px; color: var(--muted); margin-top: 12px; }
+    .msg.err { color: var(--danger); }
+    .msg.ok  { color: var(--ok); }
+    .sync-line {
+      font-family: 'Space Grotesk', monospace; font-size: 12px;
+      border-left: 2px solid var(--line); padding: 3px 0 3px 10px; margin-top: 6px;
+      color: var(--muted);
+    }
+    .empty {
+      text-align: center; color: var(--faint); font-size: 13px;
+      padding: 34px 12px; border: 1px dashed var(--line);
+      border-radius: var(--r-sm); margin-top: 12px;
+    }
+
+    footer {
+      margin-top: 22px; color: var(--muted); font-size: 12.5px;
+      border-top: 1px solid var(--line); padding-top: 16px;
+    }
+    footer b { color: var(--ink); font-weight: 700; }
+    code {
+      font-family: 'Space Grotesk', ui-monospace, monospace;
+      font-size: 12px; background: var(--bg);
+      border: 1px solid var(--line-soft); border-radius: 4px; padding: 1px 5px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <h1>Weather Intelligence</h1>
+    <div class="tag-line">Semantic retrieval over National Weather Service forecasts and alerts.</div>
+    <span class="pill" id="db-pill">Lakebase · pgvector</span>
+    <span class="pill" id="index-pill">hnsw · cosine</span>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- corpus counters -->
+  <section class="stats" id="stats">
+    <div class="stat"><span class="lbl">Documents</span><div class="n" id="s-docs">—</div><div class="sub" id="s-docs-sub">&nbsp;</div></div>
+    <div class="stat"><span class="lbl">Embeddings</span><div class="n" id="s-emb">—</div><div class="sub" id="s-emb-sub">&nbsp;</div></div>
+    <div class="stat"><span class="lbl">Locations</span><div class="n" id="s-loc">—</div><div class="sub" id="s-loc-sub">&nbsp;</div></div>
+    <div class="stat"><span class="lbl">Vector model</span><div class="n sm" id="s-model">—</div><div class="sub" id="s-model-sub">&nbsp;</div></div>
+  </section>
+
+  <!-- full-width filter bar: narrows what search is allowed to return -->
+  <div class="filterbar">
+    <div class="fgroup">
+      <span class="lbl">Source</span>
+      <div class="chips" id="source-filters">
+        <button class="chip on" data-v="">All</button>
+        <button class="chip alert" data-v="alert">Alerts</button>
+        <button class="chip forecast" data-v="forecast">Forecasts</button>
+      </div>
+    </div>
+    <div class="divider"></div>
+    <div class="fgroup">
+      <span class="lbl">Location</span>
+      <div class="chips" id="location-filters"><button class="chip on" data-v="">All</button></div>
+    </div>
+    <div class="divider"></div>
+    <div class="fgroup">
+      <span class="lbl">Top K</span>
+      <select id="top-k" style="width:auto">
+        <option>3</option><option selected>5</option><option>10</option><option>20</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="grid">
+
+    <!-- ── harvest ─────────────────────────────────────────────────────── -->
+    <section class="panel">
+      <h2><span class="ico" aria-hidden="true">🛰️</span>Sync weather data</h2>
+      <div class="desc">Fetch active alerts and multi-day forecasts from the NWS API into <code>weather_documents</code>.</div>
+
+      <div class="field">
+        <span class="lbl">Location</span>
+        <input id="loc-input" placeholder="City, State (e.g. Chicago, IL) — or 41.88,-87.63" />
+        <div class="loc-chips" id="loc-chips"></div>
+      </div>
+
+      <div class="field">
+        <span class="lbl">Doc limit per source</span>
+        <input id="limit" type="number" value="50" min="1" />
+      </div>
+
+      <button id="sync-btn">Sync weather data</button>
+      <div class="msg" id="sync-msg"></div>
+      <div id="sync-detail"></div>
+    </section>
+
+    <!-- ── retrieve ────────────────────────────────────────────────────── -->
+    <section class="panel">
+      <h2><span class="ico" aria-hidden="true">🔍</span>Semantic search</h2>
+      <div class="desc">Natural-language search. The query is embedded with the same model as the corpus, then ranked by cosine distance.</div>
+
+      <div class="field">
+        <span class="lbl">Search query</span>
+        <input id="query" value="flash flood risk this weekend" placeholder="risk of flooding near rivers" />
+      </div>
+
+      <button id="search-btn">Search weather intelligence</button>
+      <div class="msg" id="search-msg"></div>
+      <div id="results"></div>
+    </section>
+
+  </div>
+
+  <footer>
+    <b>About</b> · Documents are chunked at 800 characters with 100 of overlap, embedded with
+    <code>all-MiniLM-L6-v2</code> (384 dimensions), and stored in a <code>vector(384)</code> column indexed with
+    <code>hnsw (embedding vector_cosine_ops)</code>. Search runs <code>ORDER BY embedding &lt;=&gt; query</code>,
+    which is the only query shape that index can serve.
+  </footer>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  const filter = { source_type: "", location: "" };
+  let locations = [];          // staged for sync
+  let knownLocations = [];     // present in the corpus
+
+  async function api(url, body) {
+    const opts = body
+      ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+      : {};
+    const resp = await fetch(url, opts);
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+    return data;
+  }
+
+  /* ── stats ──────────────────────────────────────────────────────────── */
+
+  async function loadStats() {
+    try {
+      const s = await api("/weather/stats");
+      $("s-docs").textContent = s.documents.toLocaleString();
+      $("s-docs-sub").textContent = `${s.alerts} alerts · ${s.forecasts} forecasts`;
+      $("s-emb").textContent = s.embeddings.toLocaleString();
+      $("s-emb-sub").textContent = s.embeddings_table_ready
+        ? `${s.dimensions}-dim vectors`
+        : "run sql/02_setup_weather_embeddings.sql";
+      $("s-loc").textContent = s.locations.toLocaleString();
+      $("s-loc-sub").textContent = s.location_list.slice(0, 3).join(" · ") || "none synced yet";
+      $("s-model").textContent = (s.model.split("/").pop() || s.model);
+      $("s-model-sub").textContent = `${s.dimensions} dimensions`;
+
+      // A corpus with documents but no embeddings is the most common half-done
+      // state, so name it in the header rather than leaving search to fail.
+      const pill = $("index-pill");
+      if (s.documents > 0 && s.embeddings === 0) {
+        pill.className = "pill warn";
+        pill.textContent = "not embedded yet";
+      } else if (s.embeddings > 0) {
+        pill.className = "pill live";
+        pill.textContent = "hnsw · cosine";
+      }
+
+      knownLocations = s.location_list;
+      renderLocationFilters();
+    } catch (e) {
+      $("s-docs-sub").textContent = e.message;
+    }
+  }
+
+  /* ── filter bar ─────────────────────────────────────────────────────── */
+
+  function renderLocationFilters() {
+    $("location-filters").innerHTML =
+      `<button class="chip ${!filter.location ? "on" : ""}" data-v="">All</button>` +
+      knownLocations.map(l =>
+        `<button class="chip ${filter.location === l ? "on" : ""}" data-v="${esc(l)}">${esc(l)}</button>`
+      ).join("");
+    bindChips("location-filters", "location");
+  }
+
+  function bindChips(containerId, key) {
+    $(containerId).querySelectorAll(".chip").forEach(el =>
+      el.addEventListener("click", () => {
+        filter[key] = el.dataset.v || "";
+        $(containerId).querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c === el));
+      }));
+  }
+  bindChips("source-filters", "source_type");
+
+  /* ── sync ───────────────────────────────────────────────────────────── */
+
+  function renderLocChips() {
+    $("loc-chips").innerHTML = locations.map((l, i) =>
+      `<span class="loc-chip">📍 ${esc(l)}<button data-i="${i}" title="Remove">×</button></span>`).join("");
+    $("loc-chips").querySelectorAll("button").forEach(b =>
+      b.addEventListener("click", () => {
+        locations.splice(Number(b.dataset.i), 1);
+        renderLocChips();
+      }));
+  }
+
+  $("loc-input").addEventListener("keydown", e => {
+    if (e.key !== "Enter") return;
+    const v = e.target.value.trim();
+    if (v && !locations.includes(v)) locations.push(v);
+    e.target.value = "";
+    renderLocChips();
+  });
+
+  $("sync-btn").addEventListener("click", async () => {
+    const btn = $("sync-btn"), msg = $("sync-msg"), detail = $("sync-detail");
+
+    // Allow a typed-but-not-entered location rather than silently ignoring it.
+    const pending = $("loc-input").value.trim();
+    if (pending && !locations.includes(pending)) { locations.push(pending); $("loc-input").value = ""; renderLocChips(); }
+    if (!locations.length) {
+      msg.className = "msg err";
+      msg.textContent = "Add at least one location.";
+      return;
+    }
+
+    btn.disabled = true;
+    msg.className = "msg";
+    msg.textContent = "Fetching from api.weather.gov…";
+    detail.innerHTML = "";
+    try {
+      const d = await api("/weather/sync", { locations, limit: Number($("limit").value) || 50 });
+      msg.className = "msg ok";
+      msg.textContent = `✓ Synced ${d.synced} documents from ${d.locations.length} location(s)`;
+      detail.innerHTML =
+        `<div class="sync-line">${d.alerts} alerts · ${d.forecast_periods} forecast periods</div>` +
+        (d.skipped || []).map(s =>
+          `<div class="sync-line" style="border-left-color:var(--alert)">⚠ ${esc(s.location)} — ${esc(s.reason)}</div>`).join("");
+      await loadStats();
+    } catch (e) {
+      msg.className = "msg err";
+      msg.textContent = e.message;
+    } finally { btn.disabled = false; }
+  });
+
+  /* ── search ─────────────────────────────────────────────────────────── */
+
+  $("search-btn").addEventListener("click", async () => {
+    const btn = $("search-btn"), msg = $("search-msg"), out = $("results");
+    btn.disabled = true;
+    msg.className = "msg";
+    // The first search of a process pays the model load; say so rather than
+    // letting a 30s wait read as a hang.
+    msg.textContent = "Embedding query… (the first search loads the model)";
+    out.innerHTML = "";
+    try {
+      const d = await api("/weather/search", {
+        query: $("query").value,
+        top_k: Number($("top-k").value),
+        source_type: filter.source_type || undefined,
+        location: filter.location || undefined,
+      });
+
+      if (d.note) { msg.className = "msg"; msg.textContent = d.note; }
+      else msg.textContent = `${d.results.length} semantic match(es) · ${d.model.split("/").pop()}`;
+
+      if (!d.results.length) {
+        out.innerHTML = `<div class="empty">${d.note ? "Nothing embedded yet." : "No matches for these filters."}</div>`;
+        return;
+      }
+
+      out.innerHTML = d.results.map((r, i) => `
+        <div class="result ${esc(r.source_type)}" data-i="${i}">
+          <div class="top">
+            <span class="title">${esc(r.event || r.headline || r.location)}</span>
+            <span class="score">${(r.similarity * 100).toFixed(1)}%</span>
+          </div>
+          <div class="meta">
+            <span class="badge ${esc(r.source_type)}">${esc(r.source_type)}</span>
+            <span>${esc(r.location)}</span>
+            ${r.severity ? `<span>· ${esc(r.severity)}</span>` : ""}
+            ${r.effective_at ? `<span>· ${esc(String(r.effective_at).slice(0, 16))}</span>` : ""}
+          </div>
+          <div class="chunk">${esc(r.chunk_text)}</div>
+          <button class="more">Show full text</button>
+          <div class="bar"><i style="width:${Math.max(2, r.similarity * 100).toFixed(1)}%"></i></div>
+        </div>`).join("");
+
+      out.querySelectorAll(".more").forEach(b =>
+        b.addEventListener("click", () => {
+          const card = b.closest(".result");
+          card.classList.toggle("open");
+          b.textContent = card.classList.contains("open") ? "Show less" : "Show full text";
+        }));
+    } catch (e) {
+      msg.className = "msg err";
+      msg.textContent = e.message;
+    } finally { btn.disabled = false; }
+  });
+
+  /* ── boot ───────────────────────────────────────────────────────────── */
+  locations = ["Chicago, IL", "Austin, TX"];
+  renderLocChips();
+  loadStats();
+</script>
+</body>
+</html>

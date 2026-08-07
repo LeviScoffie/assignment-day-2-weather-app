@@ -1,0 +1,27 @@
+command:
+  - "python"
+  - "app.py"
+
+env:
+  # Only the secret's location lives here - never its value.
+  - name: LAKEBASE_SECRET_SCOPE
+    value: "weather-app"
+  - name: LAKEBASE_SECRET_KEY
+    value: "lakebase-url"
+
+  # NWS rejects requests with no User-Agent (403). It asks for a contact
+  # address so they can reach you if your client misbehaves.
+  - name: NWS_USER_AGENT
+    value: "(assignment-day-2-weather-app, kithinjimiriti4@gmail.com)"
+
+  # HuggingFace defaults its cache to ~/.cache/huggingface, and the App
+  # container's home directory is not reliably writable. /tmp always is.
+  - name: HF_CACHE_DIR
+    value: "/tmp/.cache/huggingface"
+
+  - name: WEATHER_DOCUMENTS_TABLE
+    value: "weather_documents"
+  - name: WEATHER_EMBEDDINGS_TABLE
+    value: "weather_embeddings"
+  - name: EMBEDDING_MODEL_NAME
+    value: "sentence-transformers/all-MiniLM-L6-v2"

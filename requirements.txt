@@ -1,0 +1,12 @@
+databricks-sdk>=0.30.0
+psycopg2-binary>=2.9.9
+sqlalchemy>=2.0.30
+flask>=3.0.3
+requests>=2.32.3
+python-dotenv>=1.0.1
+
+# The search endpoint embeds the incoming query in-process, so unlike the
+# day-2 news pipeline (which %pip-installs these in the notebook) they have to
+# be real app dependencies here.
+sentence-transformers>=3.0.0
+numpy>=1.26.0
