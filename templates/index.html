@@ -71,15 +71,6 @@
       font-size: 20px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.1;
     }
     header .tag-line { color: var(--muted); font-size: 13px; flex: 1; min-width: 260px; }
-    .pill {
-      font-family: 'Space Grotesk', monospace;
-      font-size: 11px; font-weight: 600;
-      border: 1px solid var(--line); border-radius: 999px;
-      padding: 4px 11px; color: var(--muted); background: var(--bg);
-      white-space: nowrap;
-    }
-    .pill.live { color: var(--ok); border-color: #BBF7D0; background: #F0FDF4; }
-    .pill.warn { color: var(--alert); border-color: #FED7AA; background: var(--alert-soft); }
 
     /* ── stat cards ────────────────────────────────────────────────────── */
     .stats {
@@ -105,6 +96,8 @@
       font-family: 'Space Grotesk', monospace;
       font-size: 11.5px; color: var(--muted); margin-top: 4px;
     }
+    /* Half-done pipeline: documents synced, nothing embedded yet. */
+    .stat .sub.warn { color: var(--alert); font-weight: 600; }
 
     /* ── full-width filter bar ─────────────────────────────────────────── */
     .filterbar {
@@ -289,9 +282,7 @@
 <header>
   <div class="wrap">
     <h1>Weather Intelligence</h1>
-    <div class="tag-line">Semantic retrieval over National Weather Service forecasts and alerts.</div>
-    <span class="pill" id="db-pill">Lakebase · pgvector</span>
-    <span class="pill" id="index-pill">hnsw · cosine</span>
+    <div class="tag-line">Semantic retrieval over weather forecasts and alerts.</div>
   </div>
 </header>
 
@@ -332,7 +323,7 @@
     <!-- ── harvest ─────────────────────────────────────────────────────── -->
     <section class="panel">
       <h2><span class="ico" aria-hidden="true">🛰️</span>Sync weather data</h2>
-      <div class="desc">Fetch active alerts and multi-day forecasts from the NWS API into <code>weather_documents</code>.</div>
+      <div class="desc">Fetch active alerts and multi-day forecasts from the National Weather Service.</div>
 
       <div class="field">
         <span class="lbl">Location</span>
@@ -353,7 +344,7 @@
     <!-- ── retrieve ────────────────────────────────────────────────────── -->
     <section class="panel">
       <h2><span class="ico" aria-hidden="true">🔍</span>Semantic search</h2>
-      <div class="desc">Natural-language search. The query is embedded with the same model as the corpus, then ranked by cosine distance.</div>
+      <div class="desc">Ask in plain language. Results are ranked by how close their meaning is to your question, not by keyword overlap.</div>
 
       <div class="field">
         <span class="lbl">Search query</span>
@@ -368,10 +359,9 @@
   </div>
 
   <footer>
-    <b>About</b> · Documents are chunked at 800 characters with 100 of overlap, embedded with
-    <code>all-MiniLM-L6-v2</code> (384 dimensions), and stored in a <code>vector(384)</code> column indexed with
-    <code>hnsw (embedding vector_cosine_ops)</code>. Search runs <code>ORDER BY embedding &lt;=&gt; query</code>,
-    which is the only query shape that index can serve.
+    <b>About</b> · Alerts and forecasts are matched by <em>meaning</em> rather than by keyword, so
+    “should I evacuate” can find an instruction that never uses those words. Source: the
+    US National Weather Service. Model: <code>all-MiniLM-L6-v2</code> (384 dimensions).
   </footer>
 </div>
 
@@ -403,23 +393,21 @@
       $("s-docs").textContent = s.documents.toLocaleString();
       $("s-docs-sub").textContent = `${s.alerts} alerts · ${s.forecasts} forecasts`;
       $("s-emb").textContent = s.embeddings.toLocaleString();
-      $("s-emb-sub").textContent = s.embeddings_table_ready
-        ? `${s.dimensions}-dim vectors`
-        : "run sql/02_setup_weather_embeddings.sql";
       $("s-loc").textContent = s.locations.toLocaleString();
       $("s-loc-sub").textContent = s.location_list.slice(0, 3).join(" · ") || "none synced yet";
       $("s-model").textContent = (s.model.split("/").pop() || s.model);
       $("s-model-sub").textContent = `${s.dimensions} dimensions`;
 
-      // A corpus with documents but no embeddings is the most common half-done
-      // state, so name it in the header rather than leaving search to fail.
-      const pill = $("index-pill");
-      if (s.documents > 0 && s.embeddings === 0) {
-        pill.className = "pill warn";
-        pill.textContent = "not embedded yet";
-      } else if (s.embeddings > 0) {
-        pill.className = "pill live";
-        pill.textContent = "hnsw · cosine";
+      // Documents synced but nothing embedded is the most common half-done state,
+      // and it makes search look broken. Say so on the card that owns the number.
+      const embSub = $("s-emb-sub");
+      embSub.classList.toggle("warn", s.documents > 0 && s.embeddings === 0);
+      if (!s.embeddings_table_ready) {
+        embSub.textContent = "embeddings table not created yet";
+      } else if (s.documents > 0 && s.embeddings === 0) {
+        embSub.textContent = "not embedded yet — run the ingest notebook";
+      } else {
+        embSub.textContent = `${s.dimensions}-dim vectors`;
       }
 
       knownLocations = s.location_list;
