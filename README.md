@@ -186,7 +186,7 @@ Then, in the Databricks UI:
    ```bash
    python setup_secrets.py
    ```
-   This creates scope `weather-app`, key `lakebase-url`, **and grants READ to
+   This creates scope `weather-app-database`, key `lakebase-url`, **and grants READ to
    `users`**. That ACL is load-bearing — the scope's creator gets MANAGE and
    nobody else gets anything, so without it the deployed app returns 403 on a
    secret that is plainly visible in the workspace UI.
@@ -295,6 +295,59 @@ rows even when more matching documents exist. Harmless at this corpus size; a
 large one would want a partial index per `source_type`.
 
 ---
+
+## Adding a second data source
+
+The pipeline is built so combining sources is configuration, not code. Alerts and
+forecasts already share one `weather_documents` schema and one embedding table,
+distinguished only by `source_type` — a plain `TEXT` column, so it accepts any
+value the schema never has to change for.
+
+**1 · Declare the new type.** `app.yaml`:
+
+```yaml
+- name: WEATHER_SOURCE_TYPES
+  value: "alert,forecast,discussion"
+```
+
+`app.py` reads this into `SOURCE_TYPES` and `/weather/stats` publishes it, so the
+UI's filter chips and the `/weather/search` whitelist both pick it up with no
+code change. It is a whitelist rather than a pass-through because `source_type`
+reaches a SQL `WHERE` clause.
+
+**2 · If the source needs an API key**, give it its own secret scope — the block
+is stubbed out in `setup_secrets.py`:
+
+```python
+w.secrets.create_scope(scope="weather-app-openweather")
+w.secrets.put_secret(scope="weather-app-openweather", key="api-key",
+                     string_value=getpass.getpass("Paste your API key: "))
+w.secrets.put_acl(scope="weather-app-openweather",
+                  principal="users", permission=workspace.AclPermission.READ)
+```
+
+Then in the new client module, mirroring day-2's `massive_client.py`:
+
+```python
+_SCOPE = os.environ.get("OPENWEATHER_SECRET_SCOPE", "weather-app-openweather")
+
+def _get_api_key() -> str:
+    secret = _w.secrets.get_secret(scope=_SCOPE, key="api-key")
+    return base64.b64decode(secret.value).decode("utf-8")
+```
+
+Add the scope/key names to `app.yaml` so the deployed App can find them. **One
+scope per source** — a leaked key stays contained to that source, and you can
+grant the App access to some sources but not others.
+
+**3 · Write a `normalize_*` function** returning the same document dict, with
+`source_type` set to the new value. Nothing downstream changes: the same chunker,
+the same model, the same table, the same `<=>` query. Retrieval filters by
+`source_type` and the corpus is searchable across all sources at once.
+
+What this does *not* handle: two sources describing the same event produce two
+documents and two vectors, so a query can return near-duplicates. Deduplicating
+across sources needs a similarity threshold at retrieval time, which isn't built.
 
 ## Verification
 

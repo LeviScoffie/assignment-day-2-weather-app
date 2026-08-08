@@ -14,7 +14,7 @@ from psycopg2.extras import RealDictCursor
 
 _w = WorkspaceClient()
 
-_SCOPE = os.environ.get("LAKEBASE_SECRET_SCOPE", "weather-app")
+_SCOPE = os.environ.get("LAKEBASE_SECRET_SCOPE", "weather-app-database")
 _KEY = os.environ.get("LAKEBASE_SECRET_KEY", "lakebase-url")
 
 

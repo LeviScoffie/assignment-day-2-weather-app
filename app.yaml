@@ -3,11 +3,26 @@ command:
   - "app.py"
 
 env:
-  # Only the secret's location lives here - never its value.
+  # Only the secret's location lives here - never its value. Must match the
+  # scope created by setup_secrets.py.
   - name: LAKEBASE_SECRET_SCOPE
-    value: "weather-app"
+    value: "weather-app-database"
   - name: LAKEBASE_SECRET_KEY
     value: "lakebase-url"
+
+  # Which source_type values /weather/search will accept as a filter. Adding a
+  # second data source means appending to this list - the search code reads it
+  # rather than hardcoding the pair.
+  - name: WEATHER_SOURCE_TYPES
+    value: "alert,forecast"
+
+  # Placeholder for a second source that needs an API key. Uncomment alongside
+  # the matching block in setup_secrets.py. A separate scope per source keeps a
+  # leaked key contained to that one source.
+  # - name: OPENWEATHER_SECRET_SCOPE
+  #   value: "weather-app-openweather"
+  # - name: OPENWEATHER_SECRET_KEY
+  #   value: "api-key"
 
   # NWS rejects requests with no User-Agent (403). It asks for a contact
   # address so they can reach you if your client misbehaves.
