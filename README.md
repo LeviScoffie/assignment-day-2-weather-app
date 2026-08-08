@@ -26,6 +26,7 @@ NWS API ──▶ weather_client.py ──▶ POST /weather/sync ──▶ weath
 | `sql/01_setup_weather_documents.sql` | `weather_documents` DDL, for hand-running in the SQL Editor |
 | `sql/02_setup_weather_embeddings.sql` | `weather_embeddings` DDL — pgvector + hnsw index |
 | `setup_secrets.py` | One-time secret creation + ACL |
+| `databricks.yml` + `resources/` | Asset Bundle wiring the ingest notebook up as a scheduled Workflow |
 | `templates/index.html` | Dashboard UI — corpus counters, filter bar, sync and search |
 
 ## Endpoints
@@ -295,6 +296,37 @@ rows even when more matching documents exist. Harmless at this corpus size; a
 large one would want a partial index per `source_type`.
 
 ---
+
+## Scheduling the embedding job (optional)
+
+Everything above runs by hand. To have the embedding step run on a schedule,
+`databricks.yml` and `resources/ingest_weather_embeddings_job.yml` define an
+Asset Bundle:
+
+```bash
+# set the workspace host in databricks.yml first
+databricks bundle deploy -t dev
+databricks bundle run ingest_weather_embeddings_job -t dev   # run once manually
+```
+
+The schedule ships **paused** — unpause it in the Workflows UI once a manual run
+has succeeded.
+
+Two deliberate differences from day-2's equivalent job:
+
+- **Single node** (`num_workers: 0`). This notebook is pure Python — psycopg2 for
+  read and write, sentence-transformers on the driver, no Spark anywhere. Day-2's
+  job provisions two workers because it reads via `spark.read.jdbc` and embeds
+  with `mapInPandas`. We do neither, so workers would sit idle and still be billed.
+- **`base_parameters` keys are uppercase**, matching the notebook's widget names.
+  Those names double as environment variables when the notebook runs as a plain
+  script, so one config surface serves both execution contexts. A mismatched key
+  is not an error — the widget silently falls back to its default, which is worse
+  than failing.
+
+**The job only embeds.** Nothing in it harvests from NWS — that's
+`POST /weather/sync`. A run with nothing new exits cleanly having done nothing,
+so check the printed document and chunk counts rather than the exit status.
 
 ## Adding a second data source
 
