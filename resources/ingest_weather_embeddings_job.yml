@@ -1,0 +1,75 @@
+# Databricks Workflow that runs notebooks/ingest_weather_embeddings.py on a
+# schedule: read documents that have no embeddings yet, chunk their narrative
+# text, embed each chunk, write the vectors back to weather_embeddings.
+#
+# Deploy:            databricks bundle deploy -t dev
+# Run once manually: databricks bundle run ingest_weather_embeddings_job -t dev
+#
+# NOTE ON SEQUENCING: this job only EMBEDS. Nothing here harvests from the NWS
+# API - that is POST /weather/sync on the Flask app. A run with nothing new to
+# embed exits cleanly having done nothing, which is correct but easy to mistake
+# for a failure. The run output prints the document and chunk counts, so check
+# those rather than the exit status.
+
+resources:
+  jobs:
+    ingest_weather_embeddings_job:
+      name: "[${bundle.target}] Ingest Weather Embeddings"
+
+      # Daily at 06:00 UTC. NWS forecasts refresh several times a day and alerts
+      # far more often, so raise this if /weather/sync runs frequently - the
+      # anti-join means a run with no new documents is nearly free.
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"
+        timezone_id: "UTC"
+        pause_status: PAUSED  # flip to UNPAUSED once a manual run has succeeded
+
+      email_notifications:
+        on_failure:
+          - ${workspace.current_user.userName}
+
+      max_concurrent_runs: 1
+
+      job_clusters:
+        - job_cluster_key: default_cluster
+          new_cluster:
+            spark_version: "15.4.x-scala2.12"
+            node_type_id: "i3.xlarge"
+
+            # Single node, deliberately. This notebook is pure Python - psycopg2
+            # for both read and write, sentence-transformers on the driver, no
+            # Spark anywhere. Day-2's equivalent job provisions 2 workers because
+            # it reads via spark.read.jdbc and embeds with mapInPandas; we do
+            # neither, so workers would sit idle and still be billed.
+            num_workers: 0
+            spark_conf:
+              spark.databricks.cluster.profile: singleNode
+              spark.master: "local[*]"
+            custom_tags:
+              ResourceClass: SingleNode
+
+            data_security_mode: SINGLE_USER
+
+      tasks:
+        - task_key: ingest_weather_embeddings
+          job_cluster_key: default_cluster
+          notebook_task:
+            notebook_path: ../notebooks/ingest_weather_embeddings.py
+
+            # These keys must match the widget names in the notebook's
+            # configuration cell exactly. They are uppercase because the same
+            # names are read from os.environ when the notebook runs as a plain
+            # script - one config surface, two execution contexts.
+            base_parameters:
+              LAKEBASE_SECRET_SCOPE: "weather-app-database"
+              LAKEBASE_SECRET_KEY: "lakebase-url"
+              WEATHER_DOCUMENTS_TABLE: "weather_documents"
+              WEATHER_EMBEDDINGS_TABLE: "weather_embeddings"
+              EMBEDDING_MODEL_NAME: "sentence-transformers/all-MiniLM-L6-v2"
+              CHUNK_SIZE: "800"
+              CHUNK_OVERLAP: "100"
+              READ_PAGE_SIZE: "500"
+              ENCODE_BATCH_SIZE: "32"
+              # Job clusters do not reliably have a writable home directory, so
+              # HuggingFace must be pointed somewhere it can actually write.
+              HF_CACHE_DIR: "/tmp/.cache/huggingface"

@@ -1,0 +1,29 @@
+# Databricks Asset Bundle config for this project.
+# Deploy with: databricks bundle deploy -t dev   (or -t prod)
+#
+# This wires the weather embeddings notebook up as a scheduled Workflow - see
+# resources/ingest_weather_embeddings_job.yml.
+#
+# The bundle covers the BATCH half of the pipeline only. The Flask app is
+# deployed through the Databricks Apps UI against a Git folder, which is how
+# day-2 does it and what the README describes. Nothing here is required to run
+# the app or the notebook by hand.
+
+bundle:
+  name: assignment-day-2-weather-app
+
+include:
+  - resources/*.yml
+
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace:
+      host: https://<your-workspace-instance>.cloud.databricks.com
+
+  prod:
+    mode: production
+    workspace:
+      host: https://<your-workspace-instance>.cloud.databricks.com
+      root_path: /Shared/.bundle/${bundle.name}/${bundle.target}
