@@ -11,7 +11,6 @@ from contextlib import contextmanager
 import psycopg2
 from databricks.sdk import WorkspaceClient
 from psycopg2.extras import RealDictCursor
-from sqlalchemy import create_engine
 
 _w = WorkspaceClient()
 
@@ -36,7 +35,15 @@ def get_connection():
 
 
 def get_engine():
-    """Return a SQLAlchemy engine for Lakebase."""
+    """Return a SQLAlchemy engine for Lakebase.
+
+    Imported lazily so sqlalchemy is not a hard dependency of this module.
+    Nothing in this app calls it - it exists for ad-hoc pandas/SQLAlchemy work -
+    and a module-level import would make `from lakebase import get_connection`
+    fail on any Databricks cluster that happens to lack sqlalchemy.
+    """
+    from sqlalchemy import create_engine
+
     return create_engine(_lakebase_url())
 
 
