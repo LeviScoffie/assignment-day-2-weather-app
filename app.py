@@ -74,18 +74,66 @@ def handle_exception(err):
     return jsonify({"error": str(err)}), status_code
 
 
+# Latched once weather_documents is confirmed present, so the check below costs
+# one catalog lookup per process rather than one per request - Lakebase round
+# trips are not free. Cleared by a restart, which is the right granularity: a
+# table dropped underneath a running app is not a case worth polling for.
+_documents_table_ready = False
+
+
+def _table_exists(table: str) -> bool:
+    """Return True if `table` is visible on the current search_path.
+
+    to_regclass() resolves a name to an OID or NULL rather than raising, and it
+    needs no privilege on the table beyond being able to see the catalog - which
+    is exactly why it is safe to ask before attempting any DDL.
+    """
+    rows = lakebase.run_query("SELECT to_regclass(%s) IS NOT NULL AS present", (table,))
+    return bool(rows and rows[0]["present"])
+
+
 def ensure_weather_documents_table() -> None:
-    """Create weather_documents and its indexes if they do not exist.
+    """Make sure weather_documents is usable before a route writes to it.
 
     The DDL itself lives in schema.py so there is exactly one definition of what
-    these tables look like. This is idempotent and therefore cheap to call at the
-    top of every route that writes.
+    these tables look like.
 
     The embeddings table is deliberately NOT created here: it needs
     CREATE EXTENSION and builds an hnsw index, which want privileges and time a
     request handler should not spend. Run `python schema.py` for that.
+
+    PRIVILEGE NOTE: calling schema.ensure_weather_documents() unconditionally
+    fails against a database provisioned by hand from sql/01, because the app
+    connects as a role that does not OWN the table. CREATE INDEX checks
+    ownership when it opens the relation, before IF NOT EXISTS can skip the
+    work - so a statement that would do nothing at all still raises
+    "must be owner of table weather_documents".
+
+    So: ask first, and only issue DDL for a table that is genuinely absent.
     """
-    schema.ensure_weather_documents()
+    global _documents_table_ready
+    if _documents_table_ready:
+        return
+
+    if _table_exists(DOCUMENTS_TABLE):
+        _documents_table_ready = True
+        return
+
+    # Absent - so this is a fresh database (a local Postgres, or a Lakebase
+    # instance where sql/01 was never run) and creating it is worth attempting.
+    try:
+        schema.ensure_weather_documents()
+    except Exception as err:
+        # Do not swallow this. A missing table would otherwise surface later as
+        # a baffling INSERT failure; naming the provisioning step here is the
+        # difference between a two-minute fix and an afternoon.
+        raise RuntimeError(
+            f"{DOCUMENTS_TABLE} does not exist, and this app's database role "
+            f"cannot create it: {err}. Run sql/01_setup_weather_documents.sql "
+            f"in the Databricks SQL Editor, then retry."
+        ) from err
+
+    _documents_table_ready = True
 
 
 @app.route("/healthz")
