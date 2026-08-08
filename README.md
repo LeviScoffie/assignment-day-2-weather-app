@@ -223,11 +223,29 @@ curl -sX POST localhost:8000/weather/sync \
 
 ```jsonc
 { "synced": 33, "locations": ["Chicago, IL", "Austin, TX"],
+  "requested": ["chicago", "austin"],
   "alerts": 5, "forecast_periods": 28, "skipped": [] }
 ```
 
-Locations accept a known city name or a raw `"41.88,-87.63"` pair — **NWS does
-not geocode**, so city names resolve through a built-in coordinate table.
+**NWS does not geocode**, so city names resolve through a built-in coordinate
+table. What you may type:
+
+| Input | Resolves to |
+|---|---|
+| `"Chicago, IL"` | `Chicago, IL` |
+| `"chicago"` | `Chicago, IL` — bare name, when it matches one city |
+| `"chicago , il"` / `"CHICAGO,IL"` | `Chicago, IL` — spacing and case are folded |
+| `"41.8800, -87.6300"` | `41.88,-87.63` |
+| `"portland"`, if both Portlands were listed | *error* naming both, rather than a guess |
+
+`GET /weather/locations` returns the canonical list; the sync form's picker is
+populated from it, so adding a city to `_CITY_COORDS` needs no UI change.
+
+Note the response distinguishes `requested` from `locations`. **The canonical
+name is what gets stored** — it lands in the `location` column and forecast
+document ids are hashed from it, so `"chicago"` and `"Chicago, IL"` must
+converge before the write or the same forecast is filed twice under two names
+that never merge.
 
 `"alerts": 0` is a normal result, not a failure: it means those states have no
 active weather alerts right now. Forecasts are always synced too, so the pipeline

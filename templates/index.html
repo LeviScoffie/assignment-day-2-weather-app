@@ -327,7 +327,12 @@
 
       <div class="field">
         <span class="lbl">Location</span>
-        <input id="loc-input" placeholder="City, State (e.g. Chicago, IL) — or 41.88,-87.63" />
+        <!-- A datalist rather than a <select>: it offers the known cities as
+             you type, but still accepts a raw "lat,lon" pair, which a closed
+             dropdown would make impossible. -->
+        <input id="loc-input" list="city-list" autocomplete="off"
+               placeholder="Pick a city, or type one — “chicago” works — or 41.88,-87.63" />
+        <datalist id="city-list"></datalist>
         <div class="loc-chips" id="loc-chips"></div>
       </div>
 
@@ -374,6 +379,7 @@
   let locations = [];          // staged for sync
   let knownLocations = [];     // present in the corpus
   let sourceTypes = [];        // whatever the server accepts, from /weather/stats
+  let cityList = [];           // cities the server can resolve, from /weather/locations
 
   async function api(url, body) {
     const opts = body
@@ -463,10 +469,47 @@
       }));
   }
 
+  /* The picker's options come from the server, so adding a city to
+     _CITY_COORDS in weather_client.py makes it selectable here with no change
+     to this file. A hardcoded list would drift from what sync can resolve. */
+  async function loadCities() {
+    try {
+      const d = await api("/weather/locations");
+      cityList = d.cities || [];
+      $("city-list").innerHTML = cityList.map(c => `<option value="${esc(c)}"></option>`).join("");
+    } catch (e) {
+      /* Non-fatal: the field still accepts typed input, it just stops
+         suggesting. Blocking the whole form over a missing convenience would
+         be worse than losing the convenience. */
+      console.warn("could not load city list:", e.message);
+    }
+  }
+
+  function stageLocation(value) {
+    const v = (value || "").trim();
+    if (!v) return false;
+    // Case-insensitive so picking "Chicago, IL" after typing "chicago" does not
+    // stage the same place twice. The server canonicalizes properly; this just
+    // keeps the chips honest.
+    if (locations.some(l => l.toLowerCase() === v.toLowerCase())) return false;
+    locations.push(v);
+    return true;
+  }
+
   $("loc-input").addEventListener("keydown", e => {
     if (e.key !== "Enter") return;
+    e.preventDefault();
+    stageLocation(e.target.value);
+    e.target.value = "";
+    renderLocChips();
+  });
+
+  /* Choosing from the datalist fires `change`, never `keydown` - without this
+     a picked city would sit in the box looking staged but never become a chip. */
+  $("loc-input").addEventListener("change", e => {
     const v = e.target.value.trim();
-    if (v && !locations.includes(v)) locations.push(v);
+    if (!cityList.some(c => c.toLowerCase() === v.toLowerCase())) return;
+    stageLocation(v);
     e.target.value = "";
     renderLocChips();
   });
@@ -476,7 +519,7 @@
 
     // Allow a typed-but-not-entered location rather than silently ignoring it.
     const pending = $("loc-input").value.trim();
-    if (pending && !locations.includes(pending)) { locations.push(pending); $("loc-input").value = ""; renderLocChips(); }
+    if (stageLocation(pending)) { $("loc-input").value = ""; renderLocChips(); }
     if (!locations.length) {
       msg.className = "msg err";
       msg.textContent = "Add at least one location.";
@@ -491,8 +534,22 @@
       const d = await api("/weather/sync", { locations, limit: Number($("limit").value) || 50 });
       msg.className = "msg ok";
       msg.textContent = `✓ Synced ${d.synced} documents from ${d.locations.length} location(s)`;
+
+      /* Adopt the server's canonical names. "chicago" comes back as
+         "Chicago, IL" - showing that is the only way the user learns which
+         name their rows were actually filed under, which is also the name the
+         search filter will offer. */
+      /* Compared as whole lists, not zipped pairwise: skipped and deduplicated
+         entries mean `requested` and `locations` need not line up by index. */
+      const req = d.requested || [];
+      const renamed = req.join("|") !== d.locations.join("|");
+      if (d.locations.length) { locations = d.locations.slice(); renderLocChips(); }
+
       detail.innerHTML =
         `<div class="sync-line">${d.alerts} alerts · ${d.forecast_periods} forecast periods</div>` +
+        (renamed
+          ? `<div class="sync-line">resolved ${req.map(esc).join(", ")} → ${d.locations.map(esc).join(", ")}</div>`
+          : "") +
         (d.skipped || []).map(s =>
           `<div class="sync-line" style="border-left-color:var(--alert)">⚠ ${esc(s.location)} — ${esc(s.reason)}</div>`).join("");
       await loadStats();
@@ -560,6 +617,7 @@
   /* ── boot ───────────────────────────────────────────────────────────── */
   locations = ["Chicago, IL", "Austin, TX"];
   renderLocChips();
+  loadCities();
   loadStats();
 </script>
 </body>
