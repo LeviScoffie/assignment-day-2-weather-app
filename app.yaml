@@ -24,10 +24,11 @@ env:
   # - name: OPENWEATHER_SECRET_KEY
   #   value: "api-key"
 
-  # NWS rejects requests with no User-Agent (403). It asks for a contact
-  # address so they can reach you if your client misbehaves.
-  - name: NWS_USER_AGENT
-    value: "(assignment-day-2-weather-app, kithinjimiriti4@gmail.com)"
+  # NWS_USER_AGENT is deliberately not set here. NWS rejects an empty
+  # User-Agent with 403 but accepts any non-empty string, so weather_client.py
+  # defaults to the application name alone. NWS asks for a contact address; if
+  # you want to supply one, set it as an app-level environment variable rather
+  # than committing it to this file.
 
   # HuggingFace defaults its cache to ~/.cache/huggingface, and the App
   # container's home directory is not reliably writable. /tmp always is.
