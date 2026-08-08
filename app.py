@@ -179,12 +179,21 @@ def sync_weather():
     alert_count = 0
     forecast_count = 0
 
-    for location in locations:
+    resolved: list[str] = []
+
+    for typed in locations:
         try:
-            latitude, longitude = weather_client.parse_location(location)
+            # Canonical name, not the typed one: it is stored on every row and
+            # forecast ids are hashed from it, so "chicago" and "Chicago, IL"
+            # have to converge here or they become two locations forever.
+            location, latitude, longitude = weather_client.resolve_location(typed)
         except weather_client.UnknownLocationError as err:
-            skipped.append({"location": location, "reason": str(err)})
+            skipped.append({"location": typed, "reason": str(err)})
             continue
+
+        if location in resolved:
+            continue  # same place typed twice, under two spellings
+        resolved.append(location)
 
         try:
             point = client.resolve_point(latitude, longitude)
@@ -217,18 +226,31 @@ def sync_weather():
     synced = _upsert_documents(documents)
     logger.info(
         f"synced {synced} documents ({alert_count} alerts, {forecast_count} forecast periods) "
-        f"across {len(locations)} locations"
+        f"across {len(resolved)} locations"
     )
 
     return jsonify(
         {
             "synced": synced,
-            "locations": locations,
+            # What was actually harvested, canonicalized - so the UI can show
+            # that "chicago" became "Chicago, IL" rather than echoing the input.
+            "locations": resolved,
+            "requested": locations,
             "alerts": alert_count,
             "forecast_periods": forecast_count,
             "skipped": skipped,
         }
     )
+
+
+@app.route("/weather/locations", methods=["GET"])
+def weather_locations():
+    """Canonical city names the sync form can offer as suggestions.
+
+    Served from weather_client so the picker and the resolver cannot drift: add
+    a city to _CITY_COORDS and it appears here with no UI change.
+    """
+    return jsonify({"cities": weather_client.known_cities()})
 
 
 def _upsert_documents(documents: list[dict]) -> int:
