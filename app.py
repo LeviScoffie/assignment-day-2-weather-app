@@ -47,6 +47,17 @@ DEFAULT_LOCATIONS = [
     if loc.strip()
 ]
 
+# Which source_type values /weather/search accepts as a filter. Read from the
+# environment rather than hardcoded so combining a second data source is an
+# app.yaml change, not a code change - the column is plain TEXT, so the schema
+# already accommodates any value. Whitelisted rather than passed through
+# because source_type reaches a SQL WHERE clause.
+SOURCE_TYPES = tuple(
+    s.strip()
+    for s in os.environ.get("WEATHER_SOURCE_TYPES", "alert,forecast").split(",")
+    if s.strip()
+)
+
 # top_k bounds. Clamped rather than rejected - a caller asking for 500 results
 # has a preference, not a bug.
 MIN_TOP_K = 1
@@ -247,6 +258,9 @@ def weather_stats():
         "model": EMBEDDING_MODEL_NAME,
         "dimensions": 384,
         "embeddings_table_ready": False,
+        # The UI builds its source chips from this, so adding a data source
+        # shows up in the filter bar without touching the template.
+        "source_types": list(SOURCE_TYPES),
     }
 
     try:
@@ -386,7 +400,7 @@ def search_weather():
     filter_params: list = []
 
     source_type = body.get("source_type")
-    if source_type in ("alert", "forecast"):
+    if source_type in SOURCE_TYPES:
         filters.append("d.source_type = %s")
         filter_params.append(source_type)
 
@@ -430,7 +444,7 @@ def search_weather():
             "query": query,
             "top_k": top_k,
             "model": EMBEDDING_MODEL_NAME,
-            "source_type": source_type if source_type in ("alert", "forecast") else None,
+            "source_type": source_type if source_type in SOURCE_TYPES else None,
             "location": location if filters and "d.location = %s" in filters else None,
             "results": rows,
         }

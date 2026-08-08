@@ -309,11 +309,9 @@
   <div class="filterbar">
     <div class="fgroup">
       <span class="lbl">Source</span>
-      <div class="chips" id="source-filters">
-        <button class="chip on" data-v="">All</button>
-        <button class="chip alert" data-v="alert">Alerts</button>
-        <button class="chip forecast" data-v="forecast">Forecasts</button>
-      </div>
+      <!-- Built from /weather/stats.source_types, so a new data source appears
+           here without editing this template. -->
+      <div class="chips" id="source-filters"></div>
     </div>
     <div class="divider"></div>
     <div class="fgroup">
@@ -385,6 +383,7 @@
   const filter = { source_type: "", location: "" };
   let locations = [];          // staged for sync
   let knownLocations = [];     // present in the corpus
+  let sourceTypes = [];        // whatever the server accepts, from /weather/stats
 
   async function api(url, body) {
     const opts = body
@@ -424,6 +423,8 @@
       }
 
       knownLocations = s.location_list;
+      sourceTypes = s.source_types || [];
+      renderSourceFilters();
       renderLocationFilters();
     } catch (e) {
       $("s-docs-sub").textContent = e.message;
@@ -431,6 +432,19 @@
   }
 
   /* ── filter bar ─────────────────────────────────────────────────────── */
+
+  // Pluralised for display only — the value sent to the API is the raw
+  // source_type, so a new source needs no entry here to work.
+  const sourceLabel = s => ({ alert: "Alerts", forecast: "Forecasts" }[s] || s);
+
+  function renderSourceFilters() {
+    $("source-filters").innerHTML =
+      `<button class="chip ${!filter.source_type ? "on" : ""}" data-v="">All</button>` +
+      sourceTypes.map(s =>
+        `<button class="chip ${esc(s)} ${filter.source_type === s ? "on" : ""}" data-v="${esc(s)}">${esc(sourceLabel(s))}</button>`
+      ).join("");
+    bindChips("source-filters", "source_type");
+  }
 
   function renderLocationFilters() {
     $("location-filters").innerHTML =
@@ -448,7 +462,6 @@
         $(containerId).querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c === el));
       }));
   }
-  bindChips("source-filters", "source_type");
 
   /* ── sync ───────────────────────────────────────────────────────────── */
 
