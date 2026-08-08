@@ -21,11 +21,14 @@ from typing import Any
 import requests
 
 _BASE_URL = os.environ.get("NWS_API_BASE_URL", "https://api.weather.gov")
-# NWS asks that the User-Agent identify the application and give a contact
-# address they can reach if the client misbehaves. Override via NWS_USER_AGENT.
-_USER_AGENT = os.environ.get(
-    "NWS_USER_AGENT", "(assignment-day-2-weather-app, kithinjimiriti4@gmail.com)"
-)
+# NWS rejects a missing or empty User-Agent with 403, but accepts any non-empty
+# string - verified against the live API. The default is the application name
+# alone, so no contact address is committed to a public repository.
+#
+# NWS *asks* for an address they can reach if a client misbehaves. To supply
+# one, set NWS_USER_AGENT in the environment rather than editing this line:
+#     NWS_USER_AGENT="(assignment-day-2-weather-app, you@example.com)"
+_USER_AGENT = os.environ.get("NWS_USER_AGENT", "(assignment-day-2-weather-app)")
 
 _DEFAULT_TIMEOUT = 30
 
